@@ -1,5 +1,7 @@
+
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class FileResponse(BaseModel):
@@ -17,3 +19,22 @@ class FileResponse(BaseModel):
 class FileListResponse(BaseModel):
     total: int
     files: list[FileResponse]
+
+
+class TrashFileResponse(FileResponse):
+    deleted_at: datetime
+    expires_at: datetime
+    days_remaining: int
+
+
+class TrashListResponse(BaseModel):
+    total: int
+    files: list[TrashFileResponse]
+
+
+class FileRename(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class FileMove(BaseModel):
+    folder_id: int | None = None

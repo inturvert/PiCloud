@@ -36,10 +36,8 @@ async def store_file(upload: UploadFile):
     temp_path = None
 
     try:
-        # Generate a unique storage identifier
         storage_id = uuid.uuid4().hex
 
-        # Preserve the original filename as metadata only
         original_name = Path(
             (upload.filename or "").replace("\\", "/")
         ).name
@@ -50,7 +48,6 @@ async def store_file(upload: UploadFile):
         file_size = 0
         sha256 = hashlib.sha256()
 
-        # Create temporary file on the same filesystem
         with tempfile.NamedTemporaryFile(
             mode="wb",
             dir=TEMP_DIR,
@@ -61,7 +58,6 @@ async def store_file(upload: UploadFile):
             temp_path = Path(temp_file.name)
 
             while True:
-
                 chunk = await upload.read(1024 * 1024)
 
                 if not chunk:
@@ -75,13 +71,11 @@ async def store_file(upload: UploadFile):
                     )
 
                 sha256.update(chunk)
-
                 temp_file.write(chunk)
 
             temp_file.flush()
             os.fsync(temp_file.fileno())
 
-        # Generate a two-level directory structure
         storage_key = (
             f"{storage_id[:2]}/"
             f"{storage_id[2:4]}/"
@@ -95,9 +89,7 @@ async def store_file(upload: UploadFile):
             exist_ok=True
         )
 
-        # Atomic move from temporary to permanent storage
         os.replace(temp_path, destination)
-
         temp_path = None
 
         return {
@@ -137,6 +129,47 @@ def delete_stored_file(storage_key: str):
 
     if file_path.is_file():
         file_path.unlink()
+
+
+def stage_stored_file_deletion(storage_key: str) -> Path:
+    """
+    Move a stored file into temporary storage.
+
+    This allows restoration if the database deletion fails.
+    """
+
+    initialize_storage()
+
+    file_path = get_file_path(storage_key)
+
+    if not file_path.is_file():
+        raise FileNotFoundError("Physical file not found")
+
+    staged_path = TEMP_DIR / f".delete-{uuid.uuid4().hex}"
+
+    os.replace(file_path, staged_path)
+
+    return staged_path
+
+
+def restore_staged_file(storage_key: str, staged_path: Path):
+    """Restore a staged file to its original location."""
+
+    destination = get_file_path(storage_key)
+
+    destination.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    if staged_path.is_file():
+        os.replace(staged_path, destination)
+
+
+def finalize_staged_file(staged_path: Path):
+    """Permanently delete a staged file."""
+
+    staged_path.unlink(missing_ok=True)
 
 
 def verify_file(storage_key: str, expected_checksum: str) -> bool:
